@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-# Run from the root of a cloned Git repository.
+# Run this script from the root of any cloned DE Forge Git repository.
 git rev-parse --show-toplevel | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Run this script from the root of a Git repository."
@@ -8,9 +8,8 @@ if ($LASTEXITCODE -ne 0) {
 
 if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        throw "Gitleaks is missing and winget is unavailable. Install Gitleaks from https://github.com/gitleaks/gitleaks/releases, then rerun this script."
+        throw "Gitleaks is missing and winget is unavailable. Install it from https://github.com/gitleaks/gitleaks/releases, then rerun this script."
     }
-
     Write-Host "Installing Gitleaks with Windows Package Manager..."
     winget install --exact --id Gitleaks.Gitleaks --accept-package-agreements --accept-source-agreements
     if ($LASTEXITCODE -ne 0) {
@@ -19,19 +18,34 @@ if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) {
 }
 
 if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) {
-    throw "Gitleaks was installed but is not yet available in PATH. Close and reopen PowerShell, then rerun this script."
+    throw "Gitleaks is not yet available in PATH. Close and reopen PowerShell, then rerun this script."
 }
 
 Write-Host "Detected Gitleaks:"
 gitleaks version
 
-New-Item -ItemType Directory -Force -Path ".githooks" | Out-Null
-git config --local core.hooksPath .githooks
+$sourceHook = Join-Path (Get-Location) ".githooks\pre-push"
+if (-not (Test-Path $sourceHook)) {
+    throw "The repository pre-push hook is missing: $sourceHook"
+}
+
+$globalHookDir = Join-Path $HOME ".githooks"
+$desiredPath = [System.IO.Path]::GetFullPath($globalHookDir)
+$currentPath = git config --global --get core.hooksPath 2>$null
+
+if ($LASTEXITCODE -eq 0 -and $currentPath -and
+    [System.IO.Path]::GetFullPath($currentPath) -ne $desiredPath) {
+    throw "A global Git hooksPath already exists ($currentPath). It was not overwritten. Review it before changing your global Git configuration."
+}
+
+New-Item -ItemType Directory -Force -Path $globalHookDir | Out-Null
+Copy-Item -Force $sourceHook (Join-Path $globalHookDir "pre-push")
+git config --global core.hooksPath $desiredPath
 if ($LASTEXITCODE -ne 0) {
-    throw "Could not configure Git hooksPath."
+    throw "Could not configure the global Git hooksPath."
 }
 
 Write-Host ""
-Write-Host "Protection installed for this local clone."
-Write-Host "A Gitleaks scan will now run before every git push."
-Write-Host "GitHub Actions also scans every push and pull request."
+Write-Host "Global protection installed."
+Write-Host "Every Git repository on this PC will now scan outgoing commits before git push."
+Write-Host "GitHub Actions also scans the current repositories after every push and on pull requests."
