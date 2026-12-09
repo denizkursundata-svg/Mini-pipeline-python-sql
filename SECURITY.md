@@ -1,35 +1,29 @@
 # Security and secret handling
 
-## Never commit
+Never commit real API keys, passwords, access tokens, private keys, certificates, local databases, browser profiles, cookies, or personal exports. Use environment variables or a local `.env`; commit only placeholders.
 
-- Real API keys, passwords, access tokens, private keys or certificates.
-- `.env` files, local credential stores, database dumps or personal exports.
-- Browser profiles, cookies, session files or private configuration.
+## Install local push protection
 
-Use environment variables or a local `.env` file. Commit only placeholder examples such as `env.example`.
-
-## Local push protection
-
-Install Gitleaks and the local pre-push hook once in this clone:
+Run this once from the root of any local clone on your Windows PC:
 
 ```powershell
 .scriptsinstall-security-hook.ps1
 ```
 
-The hook scans the commits being pushed. If Gitleaks is missing or reports a possible secret, the push is blocked. Do not bypass it with `git push --no-verify`.
+The installer ensures Gitleaks is available, copies the pre-push hook into your user-level Git hooks folder, and configures Git globally. After this one-time setup, every local Git repository on this PC—including future clones and the DE Forge workspace—will scan outgoing commits before `git push`.
+
+The hook blocks the push if a possible secret is found or if Gitleaks is unavailable. Do not bypass it with `git push --no-verify`.
 
 ## GitHub protection
 
-The workflow `.github/workflows/secret-scan.yml` runs on every push and pull request. It scans the complete Git history. A failed scan must be investigated before merging or continuing.
+`.github/workflows/secret-scan.yml` runs on every push and pull request. It checks both the pushed change and the complete Git history across branches. Investigate any failure before proceeding.
 
 ## If a secret is detected
 
 1. Stop pushing.
-2. Revoke or rotate the exposed credential immediately. Deleting the line is not enough.
-3. Check provider activity and access logs where available.
-4. Remove the secret from Git history if required; coordinate this carefully because rewriting history changes commit IDs.
-5. Re-run the scan and verify the replacement credential is stored outside Git.
+2. Revoke or rotate the exposed credential immediately. Deleting a line is not enough.
+3. Check provider activity and access logs.
+4. Remove the secret from Git history when necessary; coordinate this because rewriting history changes commit IDs.
+5. Re-run the scan.
 
-## Important limitation
-
-A scanner cannot guarantee detection of every secret or personal datum. Review files manually, protect local databases and exports, and never rely on `.gitignore` alone. GitHub Actions reports after the push; the local pre-push hook is the preventive layer.
+Scanners cannot guarantee detection of every secret or personal datum. Review files manually and never rely on `.gitignore` alone.
